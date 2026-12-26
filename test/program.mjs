@@ -1,4 +1,4 @@
-// Starts the shell where nobody sees it.
+// Starts the shell where nobody sees it. On Linux that takes xvfb: a window that is not shown is slowed down there.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
@@ -11,7 +11,8 @@ const file = join(target, 'debug', process.platform === 'win32' ? 'openclient.ex
 
 export function start(env) {
   if (!existsSync(file)) throw new Error('build the shell first: npm run test:shell');
-  const program = spawn(file, { env: { ...process.env, LAUNCHER_HIDDEN: '1', ...env }, stdio: 'inherit' });
+  const hidden = process.platform === 'linux' ? {} : { LAUNCHER_HIDDEN: '1' };
+  const program = spawn(file, { env: { ...process.env, ...hidden, ...env }, stdio: 'inherit' });
   return {
     stop: async () => {
       if (program.exitCode !== null || program.signalCode !== null) return;

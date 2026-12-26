@@ -19,7 +19,7 @@ test('the shell keeps logins apart, runs clients, and gives pages nothing', { ti
   const results = () => new Promise((done) => (arrived = done));
   const site = await serve(t, async (request, response) => {
     const { pathname, search } = new URL(request.url, 'http://x');
-    if (process.env.TRACE) console.log(Date.now() % 1e6, request.method, request.url);
+
     const html = (page) => response.setHeader('content-type', 'text/html').end(`<!doctype html>${page}`);
     if (pathname === '/done') arrived(JSON.parse(await text(request)));
     if (pathname === '/login')

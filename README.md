@@ -13,11 +13,14 @@ opens the hotel in a tab, so there is nothing to copy and you can play on severa
 
 ## Install
 
-|         | Get                                | Then                                                                                                                         |
-| ------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Windows | `openclient-win-x64.exe`           | Open it. If Windows does not know the program: More info, Run anyway                                                         |
-| macOS   | `openclient-mac-universal.dmg`     | Drag openclient to Applications and open it. macOS stops it the first time: System Settings, Privacy & Security, Open Anyway |
-| Linux   | `openclient-linux-x86_64.AppImage` | Make it executable and open it                                                                                               |
+|                   | Get                                                   | Then                                                                                                                         |
+| ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Windows 10 or 11  | `openclient-windows.exe`                              | Open it. If Windows does not know the program: More info, Run anyway                                                         |
+| macOS 14 or newer | `openclient-mac.dmg`                                  | Drag openclient to Applications and open it. macOS stops it the first time: System Settings, Privacy & Security, Open Anyway |
+| Linux             | `openclient-linux.deb` or `openclient-linux.AppImage` | Install the first on Debian and Ubuntu. Anywhere else, make the second executable and open it                                |
+
+It is a few megabytes, because it uses the browser your system already has: Safari's on a Mac, Edge's on Windows and
+WebKitGTK's on Linux. Your system keeps that one up to date.
 
 You install it once. openclient comes from the web, and the launcher fetches new versions of its own screens in the
 background, to use from the next start.
@@ -66,7 +69,8 @@ down. What it keeps is on your computer only.
 
 ## For developers
 
-You need [Node 22](https://nodejs.org) or newer.
+You need [Node 22](https://nodejs.org) or newer, [Rust](https://rustup.rs), and what
+[Tauri needs on your system](https://tauri.app/start/prerequisites/).
 
 ```sh
 npm ci
@@ -75,19 +79,20 @@ npm test
 npm run dist
 ```
 
-`npm start` shows the app/ of this folder, with accounts of its own. `npm test` runs the launcher against a made-up
-Habbo. `npm run dist` puts an installer for your system in dist/.
+`npm start` shows the app/ of this folder, with accounts of its own. `npm test` tries the screens against a made-up
+Habbo in a browser without a window (`npx playwright-core install webkit` gets it), and then the shell, also out of
+sight. `npm run dist` makes an installer for your system.
 
-| Folder         | What is in it                                                                                                                                                                                                                                                                                        |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [shell](shell) | the program: the window, tabs, a cookie jar per account, and updating app/. It knows nothing of Habbo                                                                                                                                                                                                |
-| [app](app)     | everything else: the screens ([main.js](app/main.js), [home.js](app/home.js), [pages.js](app/pages.js)), what the buttons do ([actions.js](app/actions.js)), Habbo's website ([habbo.js](app/habbo.js)), the hotels ([hotels.js](app/hotels.js)) and openclient ([openclient.js](app/openclient.js)) |
+| Folder         | What is in it                                                                                                                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [shell](shell) | the program, in Rust: the window, tabs, a login of its own per account, and updating app/. It knows nothing of Habbo                                                                                                                                                                                                |
+| [app](app)     | everything else, in JavaScript: the screens ([main.js](app/main.js), [home.js](app/home.js), [pages.js](app/pages.js)), what the buttons do ([actions.js](app/actions.js)), Habbo's website ([habbo.js](app/habbo.js)), the hotels ([hotels.js](app/hotels.js)) and openclient ([openclient.js](app/openclient.js)) |
 
 app/ is what installed launchers fetch, from `https://habbolab.github.io/launcher/app/`. `npm run pack` lists its files
 with their hashes in `app.json` and signs that with the key in `APP_KEY`; a launcher only runs files signed for
 [app.pub](shell/app.pub), and goes back to the version before when a new one does not come up. So a change in app/
 reaches everybody by itself, and only a change in shell/ needs a new download. When app/ starts to need something new
-of the shell, raise `API` in shell/signed.js: older programs then stay on the last app/ made for them.
+of the shell, raise the number in [shell/api](shell/api): older programs then stay on the last app/ made for them.
 
 ## Credits
 

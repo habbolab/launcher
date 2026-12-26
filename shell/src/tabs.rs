@@ -128,7 +128,7 @@ impl Tabs {
         let add = || {
             let (position, size) = self.size(top)?;
             let view = self.window.add_child(page, position, size)?;
-            view.hide()?;
+            platform::add(&view, top)?;
             platform::stay_awake(&view);
             Ok(view)
         };
@@ -208,7 +208,7 @@ impl Tabs {
             tabs.iter().map(|(name, tab)| (Some(name) == id.as_ref(), tab.view.clone())).collect()
         };
         for (shown, view) in &views {
-            let _ = if *shown { view.show() } else { view.hide() };
+            let _ = platform::show(view, *shown);
         }
         let front = views.into_iter().find(|(shown, _)| *shown).map(|(_, view)| view);
         let front = front.or_else(|| self.app.get_webview("home"));
@@ -218,6 +218,9 @@ impl Tabs {
 
     /// A tab leaves the first `top` pixels to the app. Hidden ones have their size too, for what they place by it.
     pub fn layout(&self) {
+        if cfg!(target_os = "linux") {
+            return;
+        }
         let views: Vec<_> = self.tabs.lock().unwrap().values().map(|tab| (tab.view.clone(), tab.top)).collect();
         for (view, top) in self.app.get_webview("home").map(|view| (view, 0.0)).into_iter().chain(views) {
             if let Ok((position, size)) = self.size(top) {
@@ -318,7 +321,7 @@ impl Tabs {
         });
         let view = self.add(page, 0.0)?;
         let until = Instant::now() + LOADS;
-        while !loaded.load(Ordering::Relaxed) {
+        while trying || !loaded.load(Ordering::Relaxed) {
             let problem = tokio::select! {
                 result = &mut reached, if trying => {
                     trying = false;

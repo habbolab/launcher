@@ -184,6 +184,8 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     let home =
         window.add_child(home, tauri::LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
+    platform::add(&home, 0.0)?;
+    platform::show(&home, true)?;
     platform::stay_awake(&home);
 
     let handle = app.clone();

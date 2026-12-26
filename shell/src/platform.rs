@@ -26,6 +26,56 @@ pub fn agent() -> Option<String> {
     None
 }
 
+/// Puts a new page under the first `top` pixels, out of sight. On Linux the pages lie on top of each other in a pile of
+/// their own, that also gives them their size: a window there would put them next to each other.
+#[cfg(target_os = "linux")]
+pub fn add<R: Runtime>(view: &Webview<R>, top: f64) -> tauri::Result<()> {
+    use gtk::prelude::*;
+    view.with_webview(move |view| {
+        let page = view.inner();
+        let Some(content) = page.parent().and_then(|parent| parent.downcast::<gtk::Box>().ok()) else { return };
+        let pile = content.children().into_iter().find_map(|child| child.downcast::<gtk::Overlay>().ok());
+        let pile = pile.unwrap_or_else(|| {
+            let pile = gtk::Overlay::new();
+            pile.add(&gtk::Box::new(gtk::Orientation::Vertical, 0));
+            content.pack_start(&pile, true, true, 0);
+            pile.show_all();
+            pile
+        });
+        content.remove(&page);
+        page.set_margin_top(top as i32);
+        pile.add_overlay(&page);
+        pile.reorder_overlay(&page, 0);
+        page.show();
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn add<R: Runtime>(view: &Webview<R>, _top: f64) -> tauri::Result<()> {
+    view.hide()
+}
+
+/// WebKitGTK slows down what is hidden, so there a page only goes under the others.
+#[cfg(target_os = "linux")]
+pub fn show<R: Runtime>(view: &Webview<R>, shown: bool) -> tauri::Result<()> {
+    use gtk::prelude::*;
+    view.with_webview(move |view| {
+        let page = view.inner();
+        if let Some(pile) = page.parent().and_then(|parent| parent.downcast::<gtk::Overlay>().ok()) {
+            pile.reorder_overlay(&page, if shown { -1 } else { 0 });
+        }
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn show<R: Runtime>(view: &Webview<R>, shown: bool) -> tauri::Result<()> {
+    if shown {
+        view.show()
+    } else {
+        view.hide()
+    }
+}
+
 /// A hidden page keeps its pace: a client in the background is still in the hotel.
 pub fn stay_awake<R: Runtime>(view: &Webview<R>) {
     #[cfg(target_os = "macos")]

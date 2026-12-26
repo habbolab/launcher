@@ -2554,6 +2554,7 @@ version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
+ "gtk",
  "include_dir",
  "objc2",
  "open",

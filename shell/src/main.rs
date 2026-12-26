@@ -164,7 +164,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         decorations: mac,
         title_bar_style: TitleBarStyle::Overlay,
         hidden_title: true,
-        traffic_light_position: Some(LogicalPosition { x: 16.0, y: 22.0 }),
+        traffic_light_position: Some(LogicalPosition { x: 16.0, y: 24.0 }),
         ..Default::default()
     };
     let window = WindowBuilder::from_config(app, &config)?.build()?;

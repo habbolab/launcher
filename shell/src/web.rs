@@ -5,8 +5,11 @@ use reqwest::{Client, Method, Response};
 use serde::{Deserialize, Serialize};
 
 const MOST: usize = 8 * 1024 * 1024;
-static CLIENT: LazyLock<Client> =
-    LazyLock::new(|| Client::builder().timeout(Duration::from_secs(20)).build().expect("there is TLS"));
+// A connection is not kept for the next request: the other side may have closed it by then.
+static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+    let client = Client::builder().timeout(Duration::from_secs(20)).pool_max_idle_per_host(0);
+    client.build().expect("there is TLS")
+});
 
 #[derive(Deserialize, Serialize)]
 pub struct Request {

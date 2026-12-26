@@ -1,0 +1,90 @@
+{
+  "name": "openclient-launcher",
+  "productName": "openclient",
+  "version": "1.0.0",
+  "description": "All your Habbos in one window, playing on openclient",
+  "author": "habbolab",
+  "homepage": "https://github.com/habbolab/launcher",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "shell/main.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "check": "prettier --check .",
+    "format": "prettier --write .",
+    "dist": "electron-builder --publish never",
+    "pack": "node tools/pack-app.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.65.2",
+    "prettier": "3.10.1"
+  },
+  "build": {
+    "appId": "io.github.habbolab.launcher",
+    "files": [
+      "shell/**",
+      "app/**",
+      "package.json",
+      "LICENSE"
+    ],
+    "artifactName": "openclient-${os}-${arch}.${ext}",
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "identity": "-",
+      "icon": "build/icon.png",
+      "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "icon": "build/icon.png"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    }
+  }
+}

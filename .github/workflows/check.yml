@@ -49,3 +49,6 @@ jobs:
         run: npm run test:shell
       - if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:shell
+        env:
+          # There is no desktop here, and asking for one takes half a minute at every start.
+          DBUS_SESSION_BUS_ADDRESS: 'disabled:'

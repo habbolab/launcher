@@ -78,7 +78,7 @@ function address(tab) {
 function frame() {
   const node = el(
     html`<div class="frame">
-      ${['minimize', 'maximize', 'close'].map((name) => html`<button data-window="${name}" aria-label="${name}">${pixels(name, 1.5)}</button>`)}
+      ${['minimize', 'maximize', 'close'].map((name) => html`<button data-window="${name}" aria-label="${name}">${pixels(name === 'close' ? 'leave' : name, 1)}</button>`)}
     </div>`,
   );
   on(node, '[data-window]', ({ dataset }) => shell.window(dataset.window));
@@ -108,7 +108,7 @@ function tabs() {
           ${tab.kind === 'play' && html`<i class="head"><img src="${picture(tab.avatar.figure)}" alt="" /></i>`}<span
             >${name}</span
           ></button
-        ><button class="shut" aria-label="Close ${name}">${pixels('close', 1.25)}</button>
+        ><button class="shut" aria-label="Close ${name}">${pixels('close', 1)}</button>
       </div>`,
     );
     node.firstElementChild.onclick = () => act.go(tab.id);

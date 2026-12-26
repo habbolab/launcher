@@ -39,6 +39,15 @@ struct Size {
     height: f64,
 }
 
+impl Size {
+    /// Not bigger than the screen, with some room for what else is on it.
+    fn within(self, app: &AppHandle) -> Self {
+        let Ok(Some(screen)) = app.primary_monitor() else { return self };
+        let room = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+        Self { width: self.width.min(room.width), height: self.height.min(room.height - 40.0) }
+    }
+}
+
 struct Files {
     state: PathBuf,
     window: PathBuf,
@@ -137,7 +146,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.manage(Bundles::new(data.join("app")));
     let files = Files { state: data.join("state.json"), window: data.join("window.json") };
-    let size = store::read(&files.window).unwrap_or(Size { width: 1280.0, height: 820.0 });
+    let size = store::read(&files.window).unwrap_or(Size { width: 1280.0, height: 820.0 }).within(app);
     app.manage(files);
 
     let mac = cfg!(target_os = "macos");

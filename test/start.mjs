@@ -8,6 +8,7 @@ const PIXEL = Buffer.from(
   'base64',
 );
 globalThis.asked = [];
+globalThis.offline = false;
 let next = 0;
 
 app.on('session-created', (jar) => {
@@ -21,6 +22,7 @@ app.on('session-created', (jar) => {
       return new Response(CLIENT, { headers: { 'content-type': 'text/html' } });
     if (pathname.endsWith('/versions.json')) return json({ protocols: ['147', '148', '145'] });
     if (!/^www\.habbo\./.test(hostname)) return new Response(null, { status: 404 });
+    if (globalThis.offline) return Response.error();
     if (pathname === '/login') {
       login = logins[next++ % logins.length];
       await jar.cookies.set({
@@ -46,6 +48,7 @@ app.on('session-created', (jar) => {
     });
     if (pathname === '/api/user/profile') return json(facts(user));
     if (pathname === '/api/user/avatars') return json(login);
+    if (pathname === '/elsewhere') used = login.length - 1;
     if (pathname === '/api/user/avatars/select') {
       const { uniqueId } = await request.json();
       used = login.findIndex((each) => each.uniqueId === uniqueId);

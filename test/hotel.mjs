@@ -29,7 +29,7 @@ const list = [{ id: 'settings', core: true, builtIn: true, name: 'Settings', ver
 const store = [{ id: 'outfits', name: 'Outfits', description: 'Save the looks you like', version: '1.1.0', source: 's', commit: 'c' }];
 globalThis.oc = { extensions: { list: async () => list, store: async () => store, install: async (source, { id }) => list.push({ ...store.find((item) => item.id === id), enabled: true }),
   remove: async (id) => list.splice(list.findIndex((item) => item.id === id), 1), enable: async (id, on) => (list.find((item) => item.id === id).enabled = on), update: async () => null } };
-globalThis.given = { launch: globalThis.openclientLaunch?.session, start: localStorage.getItem('openclient.start'), trying: sessionStorage.getItem('openclient.start.trying') };
+globalThis.given = { launch: globalThis.openclientLaunch?.session, stored: localStorage.length + sessionStorage.length };
 </script>`;
 
 export async function launch(

@@ -3,11 +3,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { net } from 'electron';
+import { app, net } from 'electron';
 import { checkFile, readList } from './signed.js';
-import { readJson, writeJson } from './store.js';
+import { attempt, readJson, writeJson } from './store.js';
 
-const SOURCE = process.env.LAUNCHER_APP ?? 'https://habbolab.github.io/launcher/app/';
+// Run from its source, the launcher shows the app/ next to it.
+const SOURCE = process.env.LAUNCHER_APP ?? (app.isPackaged ? 'https://habbolab.github.io/launcher/app/' : null);
 const BUILT_IN = join(import.meta.dirname, '..', 'app');
 const KEY = readFileSync(join(import.meta.dirname, 'app.pub'), 'utf8');
 const PATIENCE = Number(process.env.LAUNCHER_PATIENCE) || 20_000;
@@ -36,25 +37,33 @@ export class Bundles {
     return { version: list.version, api: list.api, root };
   }
 
+  get #fetched() {
+    const names = existsSync(this.#folder) ? readdirSync(this.#folder) : [];
+    return names.filter((name) => /^\d+$/.test(name)).map(Number);
+  }
+
+  #drop(version) {
+    attempt(() => rmSync(join(this.#folder, String(version)), { recursive: true, force: true }));
+  }
+
   // The newest version on disk that is whole, signed and made for this program.
-  async pick() {
+  pick() {
     const { version } = readJson(join(BUILT_IN, 'app.json'), { version: 0 });
     const builtIn = { version, api: this.#api, root: BUILT_IN };
-    const fetched = (existsSync(this.#folder) ? readdirSync(this.#folder) : [])
-      .filter((name) => /^\d+$/.test(name) && !this.#bad.includes(Number(name)))
-      .flatMap((name) => {
+    const bad = this.#bad;
+    const fetched = (SOURCE ? this.#fetched : [])
+      .filter((version) => !bad.includes(version))
+      .flatMap((version) => {
         try {
-          return [this.#open(join(this.#folder, name))];
+          return [this.#open(join(this.#folder, String(version)))];
         } catch {
-          rmSync(join(this.#folder, name), { recursive: true, force: true });
+          this.#drop(version);
           return [];
         }
       });
     this.#current = [builtIn, ...fetched]
       .filter((each) => each.api <= this.#api)
       .reduce((best, each) => (each.version > best.version ? each : best));
-    for (const { version, root } of fetched)
-      if (version < this.#current.version) rmSync(root, { recursive: true, force: true });
   }
 
   async serve(address) {
@@ -70,25 +79,30 @@ export class Bundles {
   }
 
   watch(contents, reload) {
-    const fail = async () => {
+    const fail = () => {
       if (this.#current.root === BUILT_IN) return;
       writeJson(join(this.#folder, 'bad.json'), [...this.#bad, this.#current.version]);
-      await this.pick();
+      this.pick();
       reload();
     };
-    contents.on('did-start-loading', () => {
+    contents.on('did-start-navigation', (event) => {
+      if (!event.isMainFrame || event.isSameDocument) return;
       clearTimeout(this.#timer);
       this.#timer = setTimeout(fail, PATIENCE);
     });
     contents.once('destroyed', () => clearTimeout(this.#timer));
   }
 
-  // The app says it is up.
+  // The app says it is up, so what came before it can go.
   confirm() {
     clearTimeout(this.#timer);
+    const bad = this.#bad;
+    for (const version of this.#fetched)
+      if (version < this.#current.version || bad.includes(version)) this.#drop(version);
   }
 
   async update() {
+    if (!SOURCE) return;
     try {
       await this.#fetch();
     } catch {

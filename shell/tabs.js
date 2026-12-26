@@ -18,8 +18,8 @@ export class Tabs {
     this.#emit = emit;
   }
 
-  // `seed` is for a client: storage to set before the page runs, and an object to hand it. It is given out once, so
-  // a page that loads again does not get it.
+  // `seed` is for a client: the globals its page finds when it runs. It is given out once, so a page that loads again
+  // does not get it.
   open({ id, profile, address, top = 0, seed = null }) {
     if (!/^https?:\/\//.test(address)) throw new Error(`${address} is not a web address`);
     this.close(id);
@@ -74,7 +74,11 @@ export class Tabs {
     contents.on('render-process-gone', () => this.#emit('lost', { id: tab.id }));
     for (const name of ['will-navigate', 'will-redirect'])
       contents.on(name, (event) => {
-        if (leaves(event.url) || (tab.client && new URL(event.url).origin !== tab.origin)) event.preventDefault();
+        if (!event.isMainFrame) return;
+        const away = tab.client && new URL(event.url).origin !== tab.origin;
+        if (!leaves(event.url) && !away) return;
+        event.preventDefault();
+        if (away && name === 'will-redirect') tell({ failed: `${tab.origin} sends on to ${event.url}` });
       });
     contents.setWindowOpenHandler(({ url }) => {
       if (leaves(url)) return { action: 'deny' };

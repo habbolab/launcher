@@ -6,38 +6,43 @@ on:
     paths: ['app/**', 'tools/pack-app.mjs', '.github/workflows/app.yml']
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: app
   cancel-in-progress: false
 
+# Installed launchers fetch what this publishes.
 jobs:
-  # Installed launchers fetch this, so it is only published when the tests pass.
-  publish:
+  test:
     if: github.event.repository.visibility == 'public'
+    uses: ./.github/workflows/check.yml
+
+  # The key is only where no package is installed.
+  sign:
+    needs: test
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx install-electron
-      - run: xvfb-run -a npm test
-        env:
-          ELECTRON_DISABLE_SANDBOX: 1
-      - run: npm run pack && mkdir site && cp -r app site/app
+          package-manager-cache: false
+      - run: node tools/pack-app.mjs && mkdir site && cp -r app site/app
         env:
           APP_KEY: ${{ secrets.APP_KEY }}
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
       - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

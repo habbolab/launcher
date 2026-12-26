@@ -5,7 +5,7 @@ export function buildMenu(send) {
   const item = (label, accelerator, command = label.toLowerCase()) => ({
     label,
     accelerator,
-    click: () => send(command),
+    click: (_item, focused) => send(command, focused),
   });
   const mac = process.platform === 'darwin';
   Menu.setApplicationMenu(

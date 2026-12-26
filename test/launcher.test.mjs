@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { avatars, launch } from './hotel.mjs';
 
 async function inTab(program, part, code) {
@@ -51,7 +51,7 @@ test('log in once, play, switch: one avatar of an account is in the hotel at a t
   await page.waitForSelector('main.play');
   const given = await inTab(program, '/openclient/', 'given');
   assert.equal(given.launch.server, 'hhnl');
-  assert.equal(JSON.parse(given.trying).ticket, given.launch.ticket);
+  assert.equal(given.stored, 0, 'the ticket is not stored');
   await page.click('.tab.start');
   assert.equal(await text(page, '.launch'), 'Go to tab');
   await page.click('.slot >> text=Vlechtje');
@@ -68,6 +68,44 @@ test('log in once, play, switch: one avatar of an account is in the hotel at a t
   await page.waitForSelector('.note');
   assert.equal(await text(page, '.note'), 'Disconnected');
   assert.equal(await count(program, '/openclient/'), 0);
+});
+
+test('the avatar that is played is the one on the screen, whatever the website was on', async (t) => {
+  const { page, program, asked } = await launch(t);
+  await logIn(page, program);
+  await page.click('[data-login]');
+  await page.click('.list >> text=Website');
+  await page.waitForSelector('main.site');
+  await inTab(program, 'www.habbo.', 'fetch("/elsewhere")');
+  await page.click('.tab.start');
+  assert.equal(await text(page, 'h1'), 'Muts');
+  await page.click('.launch');
+  await page.waitForSelector('main.play');
+  assert.ok((await asked()).includes('POST www.habbo.nl/api/user/avatars/select'));
+});
+
+test('what is known stays when Habbo can not be reached, and it is said', async (t) => {
+  const { page, program } = await launch(t);
+  await logIn(page, program);
+  await page.waitForSelector('.facts dl');
+  await program.evaluate(() => (globalThis.offline = true));
+  await page.click('[data-login]');
+  await page.click('.list >> text=Refresh');
+  await page.waitForSelector('.note');
+  assert.match(await text(page, '.facts'), /Level 24/);
+  await page.click('.launch');
+  await page.waitForSelector('.launch:has-text("Play")');
+  assert.equal(await page.locator('.tab').count(), 1);
+});
+
+test('Enter in a form does what the form is for', async (t) => {
+  const { page, program } = await launch(t);
+  await logIn(page, program);
+  await page.click('[data-login]');
+  await page.click('.list >> text=Adjust');
+  await page.fill('[name=label]', 'Trading');
+  await page.press('[name=label]', 'Enter');
+  assert.match(await text(page, '[data-login]'), /Trading/);
 });
 
 test('accounts are apart from each other, and all come back at the next start', async (t) => {
@@ -158,7 +196,7 @@ test('typing searches a big account, and the arrows and the grid go through it',
 });
 
 // The newer app is this one, signed with a key made here: the launcher is copied and given that key.
-async function publish(t, change) {
+async function publish(t) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const copy = mkdtempSync(join(tmpdir(), 'launcher-copy-'));
   for (const part of ['shell', 'app', 'test', 'package.json'])
@@ -166,39 +204,32 @@ async function publish(t, change) {
   writeFileSync(join(copy, 'shell', 'app.pub'), publicKey.export({ type: 'spki', format: 'pem' }));
   for (const name of ['app.json', 'app.sig']) rmSync(join(copy, 'app', name), { force: true });
   const site = join(copy, 'site');
-  cpSync(join(copy, 'app'), site, { recursive: true });
-  writeFileSync(join(copy, 'app', 'app.json'), '{"version":1}');
-  change(site);
-  const files = readdirSync(site, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) =>
-      join(entry.parentPath, entry.name)
-        .slice(site.length + 1)
-        .replaceAll('\\', '/'),
+  const release = (version, file, data) => {
+    rmSync(site, { recursive: true, force: true });
+    cpSync(join(copy, 'app'), site, { recursive: true });
+    rmSync(join(site, 'app.json'), { force: true });
+    writeFileSync(join(site, file), data);
+    const hash = (name) =>
+      createHash('sha256')
+        .update(readFileSync(join(site, name)))
+        .digest('hex');
+    const files = readdirSync(site, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => relative(site, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+    const list = Buffer.from(
+      JSON.stringify({ version, api: 1, files: Object.fromEntries(files.map((name) => [name, hash(name)])) }),
     );
-  const list = Buffer.from(
-    JSON.stringify({
-      version: 7,
-      api: 1,
-      files: Object.fromEntries(
-        files.map((file) => [
-          file,
-          createHash('sha256')
-            .update(readFileSync(join(site, file)))
-            .digest('hex'),
-        ]),
-      ),
-    }),
-  );
-  writeFileSync(join(site, 'app.json'), list);
-  writeFileSync(join(site, 'app.sig'), sign(null, list, privateKey).toString('base64'));
+    writeFileSync(join(site, 'app.json'), list);
+    writeFileSync(join(site, 'app.sig'), sign(null, list, privateKey).toString('base64'));
+  };
+  writeFileSync(join(copy, 'app', 'app.json'), '{"version":1}');
   const server = createServer((request, response) => {
     const file = join(site, request.url.slice(1));
     existsSync(file) ? response.end(readFileSync(file)) : response.writeHead(404).end();
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  return { env: { LAUNCHER_APP: `http://127.0.0.1:${server.address().port}/`, LAUNCHER_ROOT: copy }, site };
+  return { env: { LAUNCHER_APP: `http://127.0.0.1:${server.address().port}/`, LAUNCHER_ROOT: copy }, release };
 }
 const until = async (check) => {
   for (let tries = 0; !check(); tries++) {
@@ -207,14 +238,15 @@ const until = async (check) => {
   }
 };
 
+const NEW_STYLE = `${readFileSync(join(import.meta.dirname, '..', 'app', 'style.css'), 'utf8')}\n:root { --new: yes; }`;
+const isNew = (page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--new'));
+
 test('a newer app is there at the next start, one that is broken is left out again', async (t) => {
-  const { env } = await publish(t, (site) =>
-    writeFileSync(join(site, 'style.css'), `${readFileSync(join(site, 'style.css'), 'utf8')}\n:root { --new: yes; }`),
-  );
+  const { env, release } = await publish(t);
+  release(7, 'style.css', NEW_STYLE);
   const first = await launch(t, { env });
   await until(() => existsSync(join(first.data, 'app', '7')));
   await first.program.close();
-  const isNew = (page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--new'));
   const second = await launch(t, { env: { ...env, LAUNCHER_APP: 'https://none.test/' }, data: first.data });
   assert.equal(await isNew(second.page), 'yes');
   await second.program.close();
@@ -225,11 +257,18 @@ test('a newer app is there at the next start, one that is broken is left out aga
 });
 
 test('an app that does not come up makes place for the one before', async (t) => {
-  const { env } = await publish(t, (site) => writeFileSync(join(site, 'main.js'), 'throw new Error("broken")'));
+  const { env, release } = await publish(t);
+  release(7, 'style.css', NEW_STYLE);
   const first = await launch(t, { env });
-  await until(() => existsSync(join(first.data, 'app', '7')));
+  const has = (version) => existsSync(join(first.data, 'app', version));
+  await until(() => has('7'));
   await first.program.close();
-  const second = await launch(t, { env: { ...env, LAUNCHER_PATIENCE: '1500' }, data: first.data });
-  assert.equal(await text(second.page, '.launch'), 'Add account');
-  assert.deepEqual(JSON.parse(readFileSync(join(first.data, 'app', 'bad.json'), 'utf8')), [7]);
+  release(8, 'main.js', 'throw new Error("broken")');
+  const second = await launch(t, { env, data: first.data });
+  await until(() => has('8'));
+  await second.program.close();
+  const third = await launch(t, { env: { ...env, LAUNCHER_PATIENCE: '1500' }, data: first.data });
+  assert.equal(await isNew(third.page), 'yes');
+  assert.deepEqual(JSON.parse(readFileSync(join(first.data, 'app', 'bad.json'), 'utf8')), [8]);
+  await until(() => !has('8') && has('7'));
 });

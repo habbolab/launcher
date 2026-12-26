@@ -7,7 +7,7 @@ import { prepare } from './openclient.js';
 import { PAGES } from './pages.js';
 import { listen, shell } from './shell.js';
 import { chosen, kept, labelOf, restore, roster, S, shown, tabOf } from './state.js';
-import { knownVersions, loadVersions } from './versions.js';
+import { loadVersions } from './versions.js';
 
 const MENU = [
   ['home', 'Habbos'],
@@ -15,6 +15,7 @@ const MENU = [
   ['extensions', 'Extensions'],
   ['settings', 'Settings'],
 ];
+const PAGES_APART = 1000;
 const byId = (id) => kept.accounts.find((account) => account.id === id);
 
 function header() {
@@ -29,10 +30,10 @@ function header() {
     if (account !== S.account || S.view !== 'home') return act.enter(account);
     popover(button, [
       ['Website', () => act.site(account)],
-      ['Adjust', () => act.adjust(account, knownVersions())],
+      ['Adjust', () => act.adjust(account)],
       ...(account.signedIn
         ? [
-            ['Refresh', () => act.refresh(account)],
+            ['Refresh', () => act.renew(account)],
             ['Sign out', () => act.signOut(account)],
           ]
         : []),
@@ -68,7 +69,9 @@ function address(tab) {
   forward.onclick = () => shell.go(tab.id, 'forward');
   again.onclick = () => shell.go(tab.id, 'reload');
   node.querySelector('input').onkeydown = ({ key, target }) => {
-    if (key === 'Enter') shell.go(tab.id, /^https?:\/\//.test(target.value) ? target.value : `https://${target.value}`);
+    if (key !== 'Enter') return;
+    target.blur();
+    shell.go(tab.id, /^https?:\/\//.test(target.value) ? target.value : `https://${target.value}`);
   };
   return node;
 }
@@ -115,7 +118,11 @@ function draw() {
   );
   const { focus } = document.activeElement?.dataset ?? {};
   const caret = focus && document.activeElement.selectionStart;
-  const typed = focus === 'address' ? document.activeElement.value : null;
+  // What is being typed stays, but the address of the page is never hidden by what was typed before.
+  const typed =
+    focus === 'address' && document.hasFocus() && document.activeElement.value !== document.activeElement.defaultValue
+      ? document.activeElement.value
+      : null;
   const tab = S.tabs.find((each) => each.id === S.view);
   document.documentElement.dataset.colour = hotelOf(tab?.account ?? S.account ?? { hotel: 'com' }).colour;
   tabs();
@@ -186,10 +193,26 @@ listen('tab', ({ id, ...now }) => {
 });
 listen('cookies', async ({ id }) => {
   const tab = tabById(id);
-  if (!tab || tab.account.signedIn || !(await act.refresh(tab.account))) return;
+  if (!tab || tab.account.signedIn || (await act.refresh(tab.account)) || !tab.account.signedIn) return;
   act.closeTab(tab);
 });
-listen('external', ({ address: to }) => shell.external(to));
+// The website's own way into the hotel is a link for Habbo's program.
+listen('link', async ({ id, address: to }) => {
+  const account = tabById(id)?.account;
+  if (!to.startsWith('habbo:') || !account?.signedIn) return;
+  await act.refresh(account);
+  act.play(
+    account,
+    account.avatars.find((avatar) => avatar.id === account.used),
+  );
+});
+// A client can ask for a page without a click, so only the one in front may, and not all the time.
+let opened = 0;
+listen('external', ({ id, address: to }) => {
+  if (S.view !== id || Date.now() - opened < PAGES_APART) return;
+  opened = Date.now();
+  shell.external(to);
+});
 // A client that loads again has lost its connection: the ticket it had is used.
 const ended = (id, note) => {
   const tab = tabById(id);
@@ -201,13 +224,13 @@ const ended = (id, note) => {
 listen('lost', ({ id }) => ended(id, 'Disconnected'));
 listen('client', ({ id, name, detail }) => name === 'out' && ended(id, detail || 'Disconnected'));
 function reload(tab) {
-  if (!tab) return S.account && act.refresh(S.account);
+  if (!tab) return S.account && act.renew(S.account);
   return tab.kind === 'play' ? act.play(tab.account, tab.avatar) : shell.go(tab.id, 'reload');
 }
 listen('command', (command) => {
   const tab = tabById(S.view);
   if (command === 'launcher') act.enter(S.account);
-  else if (command === 'close') tab ? act.closeTab(tab) : window.close();
+  else if (command === 'close') tab ? act.closeTab(tab) : S.tabs.length || window.close();
   else if (command === 'reload') reload(tab);
   else {
     const wanted = S.tabs[command.replace('tab ', '') - 1];
@@ -228,8 +251,4 @@ document.fonts.ready.then(draw);
 loadVersions().then(draw, () => {});
 const before = kept.settings.reopen ? [...kept.playing] : [];
 for (const account of shown()) if (account.signedIn) await act.refresh(account);
-for (const { account: id, avatar } of before) {
-  const account = byId(id);
-  const found = account?.signedIn && account.avatars.find((each) => each.id === avatar);
-  if (found) await act.play(account, found, { show: false });
-}
+await act.reopen(before);

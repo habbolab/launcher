@@ -4,6 +4,7 @@ import * as habbo from './habbo.js';
 import { HOTELS, hotelOf } from './hotels.js';
 import * as openclient from './openclient.js';
 import { shell } from './shell.js';
+import { versionOptions } from './versions.js';
 import { chosen, kept, labelOf, newAccount, S, save, shown, tabOf } from './state.js';
 
 const FACTS_LAST = 10 * 60_000;
@@ -24,12 +25,14 @@ export const say = (note) => {
 export const reason = (error) =>
   String(error?.message ?? error).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
 
+export function quiet() {
+  for (const { id, kind } of S.tabs) if (kind === 'play') shell.mute(id, kept.settings.mute && id !== S.view);
+}
 // Shows a tab, or the launcher itself when the view is not one.
 function front(view) {
   Object.assign(S, { view, note: '' });
-  const tab = S.tabs.find((each) => each.id === view);
-  shell.show(tab?.id ?? null);
-  for (const each of S.tabs) if (each.kind === 'play') shell.mute(each.id, kept.settings.mute && each !== tab);
+  shell.show(S.tabs.some((tab) => tab.id === view) ? view : null);
+  quiet();
 }
 export function go(view) {
   front(view);
@@ -64,7 +67,11 @@ async function details(account, avatar) {
   const { id } = avatar;
   try {
     if (old(account.facts[id], FACTS_LAST))
-      account.facts[id] = { ...(await habbo.factsOf(account, avatar).catch(notThere)), at: Date.now() };
+      account.facts[id] = {
+        ...account.facts[id],
+        ...(await habbo.factsOf(account, avatar).catch(closed)),
+        at: Date.now(),
+      };
     draw();
     if (id === account.used && old(account.purses[id], PURSE_LASTS))
       account.purses[id] = { ...(await habbo.purse(account)), at: Date.now() };
@@ -74,12 +81,16 @@ async function details(account, avatar) {
   }
 }
 // A profile can be closed to others; what was known of it stays.
-const notThere = (error) => {
-  if (error instanceof habbo.SignedOut || error instanceof habbo.Busy) throw error;
-  return null;
+const closed = (error) => {
+  if (error instanceof habbo.Missing) return null;
+  throw error;
 };
 
+// Asks Habbo for the account again, and gives what went wrong, if anything. An answer that comes after a play or a
+// sign-out is about how it was before, and is left out.
 const asking = new Map();
+const moves = new WeakMap();
+const moved = (account) => moves.set(account, (moves.get(account) ?? 0) + 1);
 export function refresh(account) {
   if (!asking.has(account))
     asking.set(
@@ -89,8 +100,10 @@ export function refresh(account) {
   return asking.get(account);
 }
 async function ask(account) {
+  const before = moves.get(account);
   try {
     const { used, facts, avatars } = await habbo.session(account);
+    if (moves.get(account) !== before) return '';
     const arrived = !account.signedIn;
     Object.assign(account, { signedIn: true, used, avatars });
     account.facts[used] = { ...facts, at: Date.now() };
@@ -98,11 +111,16 @@ async function ask(account) {
     if (S.account === account) S.avatar = chosen(account);
     changed();
     if (S.account === account) details(account, S.avatar);
-    return true;
+    return '';
   } catch (error) {
-    if (error instanceof habbo.SignedOut) signedOut(account);
-    return false;
+    if (error instanceof habbo.SignedOut && moves.get(account) === before) signedOut(account);
+    return reason(error);
   }
+}
+
+export async function renew(account) {
+  const problem = await refresh(account);
+  if (problem) say(problem);
 }
 
 function openTab(tab) {
@@ -112,6 +130,7 @@ export function closeTab(tab) {
   S.tabs = S.tabs.filter((each) => each !== tab);
   shell.close(tab.id);
   keepPlaying();
+  if (tab.kind === 'site' && tab.account.signedIn) refresh(tab.account);
   if (S.view === tab.id) enter(tab.account);
   else draw();
 }
@@ -151,10 +170,9 @@ export async function play(account, avatar, { show = true } = {}) {
   S.busy = account.id;
   say('');
   try {
-    if (account.used !== avatar.id) {
-      await habbo.use(account, avatar);
-      account.used = avatar.id;
-    }
+    await habbo.use(account, avatar);
+    moved(account);
+    account.used = avatar.id;
     const ticket = await habbo.ticket(account);
     const id = `play-${account.id}`;
     account.chosen = avatar.id;
@@ -169,9 +187,20 @@ export async function play(account, avatar, { show = true } = {}) {
   } catch (error) {
     S.busy = '';
     if (error instanceof habbo.SignedOut) account.signedIn = false;
+    if (show && S.view === tabOf(account)?.id) enter(account);
     say(reason(error));
   }
   draw();
+}
+
+// Opens the clients again that ran when the launcher closed, unless somebody was faster.
+export async function reopen(playing) {
+  for (const { account: id, avatar } of playing) {
+    while (S.busy) await new Promise((done) => setTimeout(done, 250));
+    const account = shown().find((each) => each.id === id && each.signedIn);
+    const found = account?.avatars.find((each) => each.id === avatar);
+    if (found && !tabOf(account)) await play(account, found, { show: false });
+  }
 }
 
 export function primary() {
@@ -179,7 +208,7 @@ export function primary() {
   if (!account) return ['Add account', null];
   if (S.busy) return ['Starting', null];
   if (!account.signedIn) return ['Log in', () => site(account)];
-  if (!avatar) return ['Refresh', () => refresh(account)];
+  if (!avatar) return ['Refresh', () => renew(account)];
   if (avatar.banned) return ['Banned', null];
   const tab = tabOf(account);
   if (tab?.avatar.id === avatar.id) return ['Go to tab', () => go(tab.id)];
@@ -187,6 +216,8 @@ export function primary() {
 }
 
 export async function signOut(account) {
+  moved(account);
+  account.signedIn = false;
   for (const tab of S.tabs.filter((each) => each.account === account)) closeTab(tab);
   await shell.clear(account.id, ['cookies', 'localstorage', 'indexdb']);
   Object.assign(account, { signedIn: false, avatars: [], facts: {}, purses: {}, used: null, chosen: null });
@@ -195,14 +226,14 @@ export async function signOut(account) {
 export async function remove(account) {
   const answer = await sheet(
     html`<h2>${labelOf(account)}</h2>
-      <div><button class="link" value="">Cancel</button><button class="solid" value="delete">Delete</button></div>`,
+      <div><button class="solid" value="delete">Delete</button><button class="link" value="">Cancel</button></div>`,
   );
   if (!answer) return;
   kept.accounts = kept.accounts.filter((each) => each !== account);
   await shell.clear(account.id);
   changed();
 }
-export async function adjust(account, versions) {
+export async function adjust(account) {
   const answer = await sheet(
     html`<h2>${labelOf(account)}</h2>
       <label
@@ -215,11 +246,10 @@ export async function adjust(account, versions) {
       /></label>
       <label
         >Version<select class="field" name="version">
-          <option value="">Latest</option>
-          ${versions.map((version) => html`<option ${account.version === version && 'selected'}>${version}</option>`)}
+          ${versionOptions(account.version)}
         </select></label
       >
-      <div><button class="link" value="archive">Archive</button><button class="solid" value="done">Done</button></div>`,
+      <div><button class="solid" value="done">Done</button><button class="link" value="archive">Archive</button></div>`,
   );
   if (!answer) return;
   Object.assign(account, { label: answer.label.trim(), version: answer.version });
@@ -235,7 +265,7 @@ export async function askLine(name, placeholder) {
   const answer = await sheet(
     html`<h2>${name}</h2>
       <input class="field" name="line" placeholder="${placeholder}" aria-label="${name}" />
-      <div><button class="link" value="">Cancel</button><button class="solid" value="done">Done</button></div>`,
+      <div><button class="solid" value="done">Done</button><button class="link" value="">Cancel</button></div>`,
   );
   return answer?.line.trim();
 }

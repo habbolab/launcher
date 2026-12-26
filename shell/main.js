@@ -7,14 +7,15 @@ import { buildMenu } from './menu.js';
 import { request } from './request.js';
 import { applyRules } from './rules.js';
 import { API } from './signed.js';
-import { readJson, writeJson } from './store.js';
+import { attempt, readJson, writeJson } from './store.js';
 import { partitionOf, Tabs } from './tabs.js';
 
 const BAR = 44;
 const HOME = 'launcher://app/index.html';
 const INK = '#0b0b0b';
 
-if (process.env.LAUNCHER_DATA) app.setPath('userData', process.env.LAUNCHER_DATA);
+const data = app.getPath('userData');
+app.setPath('userData', process.env.LAUNCHER_DATA ?? (app.isPackaged ? data : `${data}-dev`));
 if (!app.requestSingleInstanceLock()) app.exit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'launcher', privileges: { standard: true, secure: true } }]);
 // Sites judge a browser by its name, and Electron's says what it is built with instead of what it is.
@@ -46,10 +47,13 @@ function open(bundles) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event) => event.preventDefault());
   window.on('resize', () => tabs.layout());
-  window.on('close', () => writeJson(file, window.getNormalBounds()));
-  window.on('closed', () => (window = null));
+  window.on('close', () => attempt(() => writeJson(file, window.getNormalBounds())));
+  window.on('closed', () => app.quit());
   bundles.watch(contents, () => contents.isDestroyed() || contents.reloadIgnoringCache());
-  buildMenu((command) => emit('command', command));
+  buildMenu((command, focused) => {
+    if (!focused || focused === window) emit('command', command);
+    else if (command === 'close') focused.close();
+  });
   window.loadURL(HOME);
 }
 
@@ -79,11 +83,11 @@ function commands(bundles) {
 
 app.whenReady().then(async () => {
   const bundles = new Bundles({ api: API, folder: join(app.getPath('userData'), 'app') });
-  await bundles.pick();
+  bundles.pick();
   protocol.handle('launcher', (incoming) => bundles.serve(incoming.url));
   const known = commands(bundles);
   ipcMain.handle('call', (event, name, args) => {
-    if (event.sender !== window?.webContents || !event.senderFrame?.url.startsWith('launcher://app/'))
+    if (event.sender !== window.webContents || !event.senderFrame?.url.startsWith('launcher://app/'))
       throw new Error('not allowed');
     if (!Object.hasOwn(known, name)) throw new Error(`there is no ${name}`);
     return known[name](...args);
@@ -97,4 +101,3 @@ app.on('second-instance', () => {
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
-app.on('window-all-closed', () => app.quit());

@@ -5,7 +5,7 @@ import { HOTELS, hotelOf } from './hotels.js';
 import { clearCache, clearStorage, extensions, leave } from './openclient.js';
 import { shell } from './shell.js';
 import { DEFAULTS, kept, labelOf, S, save, USUAL } from './state.js';
-import { knownVersions } from './versions.js';
+import { loadVersions, versionOptions } from './versions.js';
 
 const LASTS = 5 * 60_000;
 const title = (word) => word[0].toUpperCase() + word.slice(1);
@@ -70,9 +70,17 @@ async function work(key, action, redraw) {
     S.note = act.reason(error);
   }
   working.delete(key);
-  loaded.delete('installed');
   redraw();
 }
+const change = (key, action, redraw) =>
+  work(
+    key,
+    async () => {
+      await action();
+      loaded.set('installed', { value: await extensions.installed(), error: '', at: Date.now() });
+    },
+    redraw,
+  );
 const readFile = (file) =>
   new Promise((done, failed) => {
     const reader = new FileReader();
@@ -136,24 +144,27 @@ function shelf(redraw) {
     retry('installed', 'store');
     redraw();
   });
-  on(page, '[data-install]', ({ dataset }) => work(dataset.install, () => extensions.install(dataset.install), redraw));
-  on(page, '[data-remove]', ({ dataset }) => work(dataset.remove, () => extensions.remove(dataset.remove), redraw));
-  on(page, '[data-enable]', ({ dataset, checked }) =>
-    work(dataset.enable, () => extensions.enable(dataset.enable, checked), redraw),
+  on(page, '[data-install]', ({ dataset }) =>
+    change(dataset.install, () => extensions.install(dataset.install), redraw),
   );
-  on(page, '[data-from=update]', () => work('update', extensions.update, redraw));
+  on(page, '[data-remove]', ({ dataset }) => change(dataset.remove, () => extensions.remove(dataset.remove), redraw));
+  on(page, '[data-enable]', ({ dataset, checked }) =>
+    change(dataset.enable, () => extensions.enable(dataset.enable, checked), redraw),
+  );
+  on(page, '[data-from=update]', () => change('update', extensions.update, redraw));
   on(page, '[data-from=link]', async () => {
     const address = await act.askLine('From a link', 'https://');
-    if (address) work('link', () => extensions.add(address), redraw);
+    if (address) change('link', () => extensions.add(address), redraw);
   });
   page.querySelector('[type=file]').onchange = async ({ target }) => {
     const files = await Promise.all([...target.files].map(readFile));
-    if (files.length) work('file', () => extensions.addFiles(files), redraw);
+    if (files.length) change('file', () => extensions.addFiles(files), redraw);
   };
   return page;
 }
 
 function settings(redraw) {
+  use('versions', loadVersions, redraw);
   const { settings: values } = kept;
   const row = (label, control) => html`<div class="row"><span>${label}</span>${control}</div>`;
   const line = (label, key) =>
@@ -190,8 +201,7 @@ function settings(redraw) {
       ${row(
         'Version',
         html`<select class="field" data-set="version" aria-label="Version">
-          <option value="">Latest</option>
-          ${knownVersions().map((version) => html`<option ${values.version === version && 'selected'}>${version}</option>`)}
+          ${versionOptions(values.version)}
         </select>`,
       )}
       ${line('Gamedata', 'gamedata')}${line('Hotel host', 'host')}${clear('Cache', 'cache')}${clear('Storage', 'storage')}
@@ -223,12 +233,17 @@ function settings(redraw) {
     set(dataset.reset, DEFAULTS[dataset.reset]);
     redraw();
   });
-  page
-    .querySelectorAll('[data-toggle]')
-    .forEach((field) => (field.onchange = () => set(field.dataset.toggle, field.checked)));
-  on(page, '[data-clear]', ({ dataset }) =>
-    work(dataset.clear, dataset.clear === 'cache' ? clearCache : clearStorage, redraw),
+  page.querySelectorAll('[data-toggle]').forEach(
+    (field) =>
+      (field.onchange = () => {
+        set(field.dataset.toggle, field.checked);
+        act.quiet();
+      }),
   );
+  on(page, '[data-clear]', ({ dataset }) => {
+    loaded.delete('installed');
+    work(dataset.clear, dataset.clear === 'cache' ? clearCache : clearStorage, redraw);
+  });
   const account = (id) => kept.accounts.find((each) => each.id === id);
   on(page, '[data-back]', ({ dataset }) => {
     account(dataset.back).archived = false;

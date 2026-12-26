@@ -28,8 +28,7 @@ export const prepare = () => shell.rules(PROFILE, originRules());
 
 export function seedFor(account, { server, ticket }) {
   const hotel = hotelOf(account);
-  const { gamedata, host } = kept.settings;
-  const version = versionOf(account);
+  const { gamedata } = kept.settings;
   // The copy of the gamedata has no beta hotel, so that one gives its own.
   const files = gamedata.replace('{hotel}', hotel.id.split('.').at(-1)) || (hotel.beta ? hotel.site : '');
   const session = {
@@ -39,19 +38,7 @@ export function seedFor(account, { server, ticket }) {
     websiteUrl: hotel.site,
     ...(files ? { gamedataUrl: files } : {}),
   };
-  return {
-    globals: { openclientLaunch: { session, hotel: hotel.id, version } },
-    // An openclient without openclientLaunch goes in by what its own start page keeps.
-    local: {
-      'openclient.start': JSON.stringify({
-        hotel: hotel.id,
-        version,
-        ...(gamedata ? { source: gamedata } : {}),
-        ...(host ? { host } : {}),
-      }),
-    },
-    session: { 'openclient.start.trying': JSON.stringify({ ticket, hotels: [hotel.id], next: true }) },
-  };
+  return { globals: { openclientLaunch: { session, hotel: hotel.id, version: versionOf(account) } } };
 }
 
 export const start = (id, account, ticket, top) =>

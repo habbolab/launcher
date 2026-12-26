@@ -4,6 +4,7 @@ import { shell } from './shell.js';
 
 export class SignedOut extends Error {}
 export class Busy extends Error {}
+export class Missing extends Error {}
 
 const text = (value) => (typeof value === 'string' ? value : '');
 const amount = (value) =>
@@ -25,6 +26,7 @@ async function ask(account, path, { method = 'GET', body } = {}) {
   });
   if (answer.status === 401 || answer.status === 403) throw new SignedOut('Signed out');
   if (answer.status === 429) throw new Busy('Habbo asks to wait a moment');
+  if (answer.status === 404) throw new Missing('Habbo does not have this');
   if (answer.status < 200 || answer.status > 299) throw new Error(`Habbo answered ${answer.status}`);
   return answer.text ? JSON.parse(answer.text) : null;
 }
@@ -82,8 +84,11 @@ export async function purse(account) {
   };
 }
 
-// Puts the website on an avatar. Habbo wants the avatar's record back as it gave it.
+// Puts the website on an avatar, which can have changed there since. Habbo wants the avatar's record back as it gave it.
 export async function use(account, avatar) {
+  const now = toFacts(await ask(account, '/api/user/profile'));
+  if (!now) throw new SignedOut('Signed out');
+  if (now.id === avatar.id) return;
   const list = await ask(account, '/api/user/avatars');
   const record = list.find((each) => each.uniqueId === avatar.id);
   if (!record) throw new Error(`${avatar.name} is not on this account any more`);

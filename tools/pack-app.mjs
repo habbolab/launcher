@@ -3,9 +3,9 @@
 import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { API } from '../shell/signed.js';
 
 const root = join(import.meta.dirname, '..', 'app');
+const api = Number(readFileSync(join(import.meta.dirname, '..', 'shell', 'api'), 'utf8'));
 const given = process.env.APP_KEY ?? '';
 if (!given) throw new Error('APP_KEY is not set');
 const key = createPrivateKey(existsSync(given) ? readFileSync(given) : given);
@@ -19,7 +19,7 @@ const hash = (file) =>
     .digest('hex');
 const version = Number(process.argv[2] ?? Math.floor(Date.now() / 1000));
 const text = JSON.stringify(
-  { version, api: API, files: Object.fromEntries(files.map((file) => [file, hash(file)])) },
+  { version, api, files: Object.fromEntries(files.map((file) => [file, hash(file)])) },
   null,
   1,
 );

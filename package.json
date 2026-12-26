@@ -8,84 +8,22 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "main": "shell/main.js",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "start": "electron .",
-    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
-    "check": "prettier --check .",
-    "format": "prettier --write .",
-    "dist": "electron-builder --publish never",
-    "pack": "node tools/pack-app.mjs"
+    "start": "cargo run --manifest-path shell/Cargo.toml",
+    "test": "npm run test:app && npm run test:shell",
+    "test:app": "node --test test/units.test.mjs test/app.test.mjs",
+    "test:shell": "cargo test --manifest-path shell/Cargo.toml && cargo build --manifest-path shell/Cargo.toml && node --test test/shell.test.mjs",
+    "check": "prettier --check . && cargo fmt --manifest-path shell/Cargo.toml --check",
+    "format": "prettier --write . && cargo fmt --manifest-path shell/Cargo.toml",
+    "pack": "node tools/pack-app.mjs",
+    "dist": "tauri build"
   },
   "devDependencies": {
-    "electron": "45.8.2",
-    "electron-builder": "26.18.0",
+    "@tauri-apps/cli": "2.13.1",
     "playwright-core": "1.65.2",
     "prettier": "3.10.1"
-  },
-  "build": {
-    "appId": "io.github.habbolab.launcher",
-    "files": [
-      "shell/**",
-      "app/**",
-      "package.json",
-      "LICENSE"
-    ],
-    "artifactName": "openclient-${os}-${arch}.${ext}",
-    "electronLanguages": [
-      "en",
-      "en-US"
-    ],
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "universal"
-          ]
-        }
-      ],
-      "category": "public.app-category.games",
-      "identity": "-",
-      "icon": "build/icon.png",
-      "hardenedRuntime": false
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.png"
-    },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "category": "Game",
-      "executableArgs": [],
-      "icon": "build/icon.png"
-    },
-    "electronFuses": {
-      "runAsNode": false,
-      "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false,
-      "onlyLoadAppFromAsar": true
-    }
   }
 }

@@ -136,15 +136,11 @@ h3 small {
   align-items: end;
   gap: 2px;
   min-width: 0;
-  padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px) 0 16px;
+  padding: 0 0 0 16px;
   color: var(--color-white);
-  -webkit-app-region: drag;
 }
-[data-platform='darwin'] .tabs {
+[data-platform='macos'] .tabs {
   padding: 0 12px 0 88px;
-}
-.tabs button {
-  -webkit-app-region: no-drag;
 }
 .tab {
   display: flex;
@@ -185,6 +181,20 @@ h3 small {
 }
 .tab .shut:hover {
   opacity: 1;
+}
+.frame {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  margin-left: auto;
+}
+.frame button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+}
+.frame button:hover {
+  background: var(--color-lift);
 }
 .head {
   flex: none;

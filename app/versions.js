@@ -1,5 +1,5 @@
 import { html } from './dom.js';
-import { shell } from './shell.js';
+import { ask } from './shell.js';
 import { kept, USUAL } from './state.js';
 
 let versions = [];
@@ -11,11 +11,6 @@ export const versionOptions = (chosen) =>
 // The releases openclient has a protocol for, newest first.
 export async function loadVersions() {
   const [folder] = (kept.settings.gamedata || USUAL.gamedata).split('{hotel}');
-  const { status, text } = await shell.request('community', {
-    address: `${folder.replace(/\/$/, '')}/versions.json`,
-  });
-  if (status !== 200) throw new Error('there is no list of versions');
-  versions = JSON.parse(text)
-    .protocols.map(String)
-    .sort((a, b) => b - a);
+  const list = JSON.parse(await ask(`${folder.replace(/\/$/, '')}/versions.json`));
+  versions = list.protocols.map(String).sort((a, b) => b - a);
 }

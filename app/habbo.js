@@ -18,10 +18,9 @@ async function ask(account, path, { method = 'GET', body } = {}) {
     method,
     headers: {
       accept: 'application/json, text/plain, */*',
-      referer: `${site}/settings/avatars`,
-      ...(method === 'GET' ? {} : { origin: site }),
       ...(body ? { 'content-type': 'application/json;charset=utf-8' } : {}),
     },
+    referrer: `${site}/settings/avatars`,
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   if (answer.status === 401 || answer.status === 403) throw new SignedOut('Signed out');

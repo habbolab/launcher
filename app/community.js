@@ -1,18 +1,12 @@
 // News, rooms and photos, from what Habbo's website shows to everybody.
 import { HOTELS } from './hotels.js';
-import { shell } from './shell.js';
+import { ask } from './shell.js';
 
 const LANGUAGE = { com: 'en', 'com.br': 'pt', 'com.tr': 'tr' };
 const SERVER = { com: 'us', 'com.br': 'br', 'com.tr': 'tr' };
 const MOST = 60;
 const siteOf = (id) => HOTELS.find((hotel) => hotel.id === id).site;
 const https = (address) => (address?.startsWith('//') ? `https:${address}` : address);
-
-async function get(address) {
-  const { status, text } = await shell.request('community', { address });
-  if (status !== 200) throw new Error(`Habbo answered ${status}`);
-  return text;
-}
 
 function readNews(text, hotel) {
   const page = new DOMParser().parseFromString(text, 'text/html');
@@ -34,12 +28,12 @@ function readNews(text, hotel) {
 const PARTS = {
   news: async (hotel) =>
     readNews(
-      await get(`https://images.habbo.com/habbo-web-news/${LANGUAGE[hotel] ?? hotel}/production/all_1.html`),
+      await ask(`https://images.habbo.com/habbo-web-news/${LANGUAGE[hotel] ?? hotel}/production/all_1.html`),
       hotel,
     ),
   rooms: async (hotel) =>
     JSON.parse(
-      await get(
+      await ask(
         `https://images.habbo.com/habbo-web-leaderboards/hh${SERVER[hotel] ?? hotel}/visited-rooms/daily/latest.json`,
       ),
     ).map((room) => ({
@@ -48,7 +42,7 @@ const PARTS = {
       address: `${siteOf(hotel)}/room/${room.id}`,
     })),
   photos: async (hotel) =>
-    JSON.parse(await get(`${siteOf(hotel)}/extradata/public/photos`)).map((photo) => ({
+    JSON.parse(await ask(`${siteOf(hotel)}/extradata/public/photos`)).map((photo) => ({
       name: photo.creator_name,
       image: https(photo.previewUrl ?? photo.url),
       address: `${siteOf(hotel)}/profile/${encodeURIComponent(photo.creator_name)}/photo/${photo.id}`,

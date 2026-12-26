@@ -1,0 +1,8 @@
+{
+  "identifier": "tabs",
+  "description": "What a page in a tab may do: say that a key was pressed, or how a login went",
+  "webviews": ["tab-*"],
+  "local": false,
+  "remote": { "urls": ["https://*", "http://localhost:*", "http://127.0.0.1:*"] },
+  "permissions": ["allow-report"]
+}

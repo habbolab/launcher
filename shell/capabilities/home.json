@@ -1,0 +1,11 @@
+{
+  "identifier": "home",
+  "description": "What app/ may do",
+  "webviews": ["home"],
+  "permissions": [
+    "allow-call",
+    "allow-report",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
+}

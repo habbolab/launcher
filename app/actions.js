@@ -22,8 +22,7 @@ export const say = (note) => {
   S.note = note;
   changed();
 };
-export const reason = (error) =>
-  String(error?.message ?? error).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+export const reason = (error) => String(error?.message ?? error);
 
 export function quiet() {
   for (const { id, kind } of S.tabs) if (kind === 'play') shell.mute(id, kept.settings.mute && id !== S.view);
@@ -219,7 +218,7 @@ export async function signOut(account) {
   moved(account);
   account.signedIn = false;
   for (const tab of S.tabs.filter((each) => each.account === account)) closeTab(tab);
-  await shell.clear(account.id, ['cookies', 'localstorage', 'indexdb']);
+  await shell.clear(account.id);
   Object.assign(account, { signedIn: false, avatars: [], facts: {}, purses: {}, used: null, chosen: null });
   enter(account);
 }

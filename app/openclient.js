@@ -1,5 +1,5 @@
 // Runs openclient in a tab. Every client shares one profile, so extensions and settings are the same for all.
-import { HOTELS, hotelOf } from './hotels.js';
+import { hotelOf } from './hotels.js';
 import { shell } from './shell.js';
 import { kept, USUAL } from './state.js';
 
@@ -12,25 +12,11 @@ const gameHost = (server) => (kept.settings.host || USUAL.host).replace('{hotel}
 export const versionOf = (account) =>
   account.version || kept.settings.version || (hotelOf(account).beta ? 'beta' : 'auto');
 
-// Habbo's servers and files answer to Habbo's own pages, so requests to a hotel come from its site.
-export const originRules = () => [
-  ...HOTELS.flatMap(({ id, site }) => [
-    {
-      match: `wss://game-${{ com: 'us', 'com.br': 'br', 'com.tr': 'tr', sandbox: 's*' }[id] ?? id}.habbo.com*`,
-      send: { Origin: site },
-    },
-    { match: `${site}/*`, send: { Origin: site }, get: { 'access-control-allow-origin': '*' } },
-  ]),
-  { match: 'https://images.habbo.com/*', get: { 'access-control-allow-origin': '*' } },
-];
-
-export const prepare = () => shell.rules(PROFILE, originRules());
-
 export function seedFor(account, { server, ticket }) {
   const hotel = hotelOf(account);
   const { gamedata } = kept.settings;
-  // The copy of the gamedata has no beta hotel, so that one gives its own.
-  const files = gamedata.replace('{hotel}', hotel.id.split('.').at(-1)) || (hotel.beta ? hotel.site : '');
+  // openclient finds the usual copy by itself, but only for the hotels its own start page has.
+  const files = (gamedata || (hotel.beta ? USUAL.gamedata : '')).replace('{hotel}', hotel.id.split('.').at(-1));
   const session = {
     server,
     ticket,

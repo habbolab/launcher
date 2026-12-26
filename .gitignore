@@ -4,3 +4,5 @@ examples/
 .DS_Store
 app/app.json
 app/app.sig
+shell/target
+shell/gen

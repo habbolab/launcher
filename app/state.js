@@ -19,6 +19,7 @@ const SAVE_AFTER = 300;
 // What is kept between starts. `S` below is only for the screen.
 export const kept = { accounts: [], settings: { ...DEFAULTS }, playing: [], current: null };
 export const S = {
+  platform: 'macos',
   view: 'home',
   account: null,
   avatar: null,

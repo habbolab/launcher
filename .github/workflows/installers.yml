@@ -32,7 +32,14 @@ jobs:
     needs: sign
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-22.04
+            name: linux
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: mac
+            options: --target universal-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -40,19 +47,29 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: app
           path: app
-      - run: npm run dist
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci
+      - run: npm run dist -- ${{ matrix.options }}
+      - shell: bash
+        run: |
+          mkdir files
+          for file in $(find shell/target -path '*/bundle/*' \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \)); do
+            cp "$file" "files/openclient-${{ matrix.name }}.${file##*.}"
+          done
+          ls -l files
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.AppImage
+          name: installer-${{ matrix.name }}
+          path: files
 
   release:
     if: github.ref_type == 'tag'

@@ -3,7 +3,6 @@ import { box, CUBE, el, html, on, pixels, popover } from './dom.js';
 import { picture } from './habbo.js';
 import { home } from './home.js';
 import { hotelOf } from './hotels.js';
-import { prepare } from './openclient.js';
 import { PAGES } from './pages.js';
 import { listen, shell } from './shell.js';
 import { chosen, kept, labelOf, restore, roster, S, shown, tabOf } from './state.js';
@@ -52,8 +51,7 @@ function header() {
 function address(tab) {
   const node = el(
     html`<header class="address">
-      <button aria-label="Back" ${!tab.back && 'disabled'}>${pixels('left', 2)}</button
-      ><button aria-label="Forward" ${!tab.forward && 'disabled'}>${pixels('right', 2)}</button
+      <button aria-label="Back">${pixels('left', 2)}</button><button aria-label="Forward">${pixels('right', 2)}</button
       ><button aria-label="Reload">${pixels('again', 2)}</button
       ><input
         class="field"
@@ -73,6 +71,17 @@ function address(tab) {
     target.blur();
     shell.go(tab.id, /^https?:\/\//.test(target.value) ? target.value : `https://${target.value}`);
   };
+  return node;
+}
+
+// A Mac draws these itself.
+function frame() {
+  const node = el(
+    html`<div class="frame">
+      ${['minimize', 'maximize', 'close'].map((name) => html`<button data-window="${name}" aria-label="${name}">${pixels(name, 1.5)}</button>`)}
+    </div>`,
+  );
+  on(node, '[data-window]', ({ dataset }) => shell.window(dataset.window));
   return node;
 }
 
@@ -107,7 +116,7 @@ function tabs() {
     node.onauxclick = (event) => event.button === 1 && act.closeTab(tab);
     return node;
   });
-  document.querySelector('.tabs').replaceChildren(start, ...each);
+  document.querySelector('.tabs').replaceChildren(start, ...each, ...(S.platform === 'macos' ? [] : [frame()]));
 }
 
 let moved = null;
@@ -188,7 +197,7 @@ listen('tab', ({ id, ...now }) => {
   const tab = tabById(id);
   if (!tab) return;
   if (tab.kind === 'play') return void (now.failed && ended(id, now.failed));
-  Object.assign(tab, now, { failed: now.failed ?? (now.loading ? null : tab.failed) });
+  Object.assign(tab, { failed: '' }, now);
   if (S.view === id) draw();
 });
 listen('cookies', async ({ id }) => {
@@ -240,13 +249,13 @@ listen('command', (command) => {
 
 act.onChange(draw);
 await restore();
-await prepare();
 S.account = byId(kept.current) ?? shown()[0] ?? null;
 S.avatar = S.account && chosen(S.account);
 draw();
 // Only now the shell counts this version as one that works.
-const { platform } = await shell.ready();
-document.documentElement.dataset.platform = platform;
+S.platform = (await shell.ready()).platform;
+document.documentElement.dataset.platform = S.platform;
+draw();
 document.fonts.ready.then(draw);
 loadVersions().then(draw, () => {});
 const before = kept.settings.reopen ? [...kept.playing] : [];

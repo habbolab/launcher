@@ -39,6 +39,8 @@ const PIXELS = {
   grid: [8, 'M0 0h2v2H0zM3 0h2v2H3zM6 0h2v2H6zM0 3h2v2H0zM3 3h2v2H3zM6 3h2v2H6zM0 6h2v2H0zM3 6h2v2H3zM6 6h2v2H6z'],
   down: [7, 'M0 1h7v1H0zM1 2h5v1H1zM2 3h3v1H2zM3 4h1v1H3z'],
   close: [7, 'M0 0h2v1h1v1h1V1h1V0h2v2H6v1H5v1h1v1h1v2H5V6H4V5H3v1H2v1H0V5h1V4h1V3H1V2H0z'],
+  minimize: [7, 'M0 5h7v1H0z'],
+  maximize: [7, 'M0 0h7v7H0zM1 1v5h5V1z'],
   plus: [8, 'M3 0h2v3h3v2H5v3H3V5H0V3h3z'],
   left: [7, 'M3 0h1v1H3zM2 1h2v1H2zM1 2h6v3H1zM0 3h1v1H0zM2 5h2v1H2zM3 6h1v1H3z'],
   right: [7, 'M3 0h1v1H3zM3 1h2v1H3zM0 2h6v3H0zM6 3h1v1H6zM3 5h2v1H3zM3 6h1v1H3z'],
@@ -53,7 +55,7 @@ export function pixels(name, scale = 3) {
     shape-rendering="crispEdges"
     aria-hidden="true"
   >
-    <path d="${path}" fill="currentColor" />
+    <path d="${path}" fill="currentColor" fill-rule="evenodd" />
   </svg>`;
 }
 export const CUBE = html`<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true">

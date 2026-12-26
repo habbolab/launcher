@@ -6,16 +6,16 @@ import { Bundles } from './bundles.js';
 import { buildMenu } from './menu.js';
 import { request } from './request.js';
 import { applyRules } from './rules.js';
+import { API } from './signed.js';
 import { readJson, writeJson } from './store.js';
 import { partitionOf, Tabs } from './tabs.js';
 
-const API = 1;
 const BAR = 44;
 const HOME = 'launcher://app/index.html';
 const INK = '#0b0b0b';
 
 if (process.env.LAUNCHER_DATA) app.setPath('userData', process.env.LAUNCHER_DATA);
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'launcher', privileges: { standard: true, secure: true } }]);
 // Sites judge a browser by its name, and Electron's says what it is built with instead of what it is.
 app.userAgentFallback = app.userAgentFallback.replace(
@@ -28,9 +28,10 @@ let tabs = null;
 
 function open(bundles) {
   const file = join(app.getPath('userData'), 'window.json');
-  const place = readJson(file, { width: 1280, height: 820 });
+  const { width, height } = readJson(file, { width: 1280, height: 820 });
   window = new BrowserWindow({
-    ...place,
+    width,
+    height,
     minWidth: 900,
     minHeight: 600,
     backgroundColor: INK,
@@ -91,7 +92,6 @@ app.whenReady().then(async () => {
   ipcMain.on('state', (event, name, detail) => tabs?.report(event.sender, name, detail));
   open(bundles);
   bundles.update();
-  app.on('activate', () => window ?? open(bundles));
 });
 app.on('second-instance', () => {
   if (window?.isMinimized()) window.restore();

@@ -85,6 +85,12 @@ test('accounts are apart from each other, and all come back at the next start', 
   const state = JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'));
   assert.equal(state.playing.length, 1);
   assert.doesNotMatch(JSON.stringify(state), /\.v4/, 'no ticket is kept');
+
+  const again = await launch(t, { logins, data });
+  await again.page.waitForSelector('.tab:not(.start)');
+  assert.equal(await again.page.locator('.logins [data-login]').count(), 2);
+  const { launch: given } = await inTab(again.program, '/openclient/', 'given');
+  assert.equal(given.server, 'hhnl', 'who was playing plays again');
 });
 
 test('extensions are the ones of openclient, and settings are kept', async (t) => {
@@ -102,6 +108,39 @@ test('extensions are the ones of openclient, and settings are kept', async (t) =
   assert.equal(await page.inputValue('[data-set=openclient]'), 'https://habbolab.github.io/openclient/');
   await page.waitForTimeout(500);
   assert.equal(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')).settings.version, '145');
+});
+
+test('background tabs are silent only while that is wanted, and a client that does not load is closed', async (t) => {
+  const { page, program } = await launch(t);
+  const muted = () =>
+    program.evaluate(({ webContents }) =>
+      webContents
+        .getAllWebContents()
+        .find((each) => each.getURL().includes('/openclient/'))
+        .isAudioMuted(),
+    );
+  await logIn(page, program);
+  await page.click('.launch');
+  await page.waitForSelector('main.play');
+  await inTab(program, '/openclient/', 'given');
+  await page.click('.tab.start');
+  await page.waitForSelector('main.home');
+  assert.equal(await muted(), true);
+  await page.click('[data-go=settings]');
+  await page.click('[data-toggle=mute]');
+  await page.click('.tab:not(.start) button');
+  assert.equal(await muted(), false);
+  await page.click('.tab.start');
+  assert.equal(await muted(), false);
+
+  await page.click('.tab .shut');
+  await page.click('[data-go=settings]');
+  await page.fill('[data-set=openclient]', 'http://127.0.0.1:9/');
+  await page.press('[data-set=openclient]', 'Tab');
+  await page.click('[data-go=home]');
+  await page.click('.launch');
+  await page.waitForSelector('.note');
+  assert.equal(await page.locator('.tab').count(), 1);
 });
 
 test('typing searches a big account, and the arrows and the grid go through it', async (t) => {

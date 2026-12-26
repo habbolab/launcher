@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, net } from 'electron';
+import { net } from 'electron';
 import { checkFile, readList } from './signed.js';
 import { readJson, writeJson } from './store.js';
 

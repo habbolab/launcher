@@ -2,27 +2,28 @@ import * as act from './actions.js';
 import { community } from './community.js';
 import { el, html, on } from './dom.js';
 import { HOTELS, hotelOf } from './hotels.js';
-import { clearCache, clearStorage, extensions } from './openclient.js';
+import { clearCache, clearStorage, extensions, leave } from './openclient.js';
 import { shell } from './shell.js';
-import { DEFAULTS, kept, labelOf, S, save } from './state.js';
+import { DEFAULTS, kept, labelOf, S, save, USUAL } from './state.js';
 import { knownVersions } from './versions.js';
 
-const PLACEHOLDER = { gamedata: 'https://habbolab.github.io/gamedata/{hotel}', host: 'game-{hotel}.habbo.com:30001' };
+const LASTS = 5 * 60_000;
 const title = (word) => word[0].toUpperCase() + word.slice(1);
 
-// What a page shows is asked once, and drawn when it is there.
+// What a page shows is asked for once in a while, and drawn when it is there.
 const loaded = new Map();
 function use(key, ask, redraw) {
-  if (!loaded.has(key)) {
-    const entry = { value: null, error: '' };
-    loaded.set(key, entry);
-    ask()
-      .then((value) => (entry.value = value))
-      .catch((error) => (entry.error = act.whyNot(error)))
-      .finally(redraw);
-  }
-  return loaded.get(key);
+  const known = loaded.get(key);
+  if (known && Date.now() - known.at < LASTS) return known;
+  const entry = { value: null, error: '', at: Date.now() };
+  loaded.set(key, entry);
+  ask()
+    .then((value) => (entry.value = value))
+    .catch((error) => (entry.error = act.reason(error)))
+    .finally(redraw);
+  return entry;
 }
+const retry = (...keys) => keys.forEach((key) => loaded.get(key)?.error && loaded.delete(key));
 const waiting = ({ value, error }) =>
   error ? html`<p class="empty">${error}</p>` : value ? null : html`<p class="empty">Loading</p>`;
 
@@ -43,7 +44,7 @@ function news(redraw) {
   );
   on(page, '[data-part]', (button) => {
     S.part = button.dataset.part;
-    if (loaded.get(`${S.part} ${S.hotel}`)?.error) loaded.delete(`${S.part} ${S.hotel}`);
+    retry(`${S.part} ${S.hotel}`);
     redraw();
   });
   on(page, '[data-item]', (button) => {
@@ -66,7 +67,7 @@ async function work(key, action, redraw) {
   try {
     await action();
   } catch (error) {
-    S.note = act.whyNot(error);
+    S.note = act.reason(error);
   }
   working.delete(key);
   loaded.delete('installed');
@@ -132,7 +133,7 @@ function shelf(redraw) {
   );
   on(page, '[data-shelf]', (button) => {
     S.shelf = button.dataset.shelf;
-    for (const key of ['installed', 'store']) if (loaded.get(key)?.error) loaded.delete(key);
+    retry('installed', 'store');
     redraw();
   });
   on(page, '[data-install]', ({ dataset }) => work(dataset.install, () => extensions.install(dataset.install), redraw));
@@ -162,7 +163,7 @@ function settings(redraw) {
           class="field"
           data-set="${key}"
           value="${values[key]}"
-          placeholder="${PLACEHOLDER[key] ?? DEFAULTS[key]}"
+          placeholder="${USUAL[key] ?? DEFAULTS[key]}"
           aria-label="${label}"
           spellcheck="false"
         /><button class="link" data-reset="${key}">Default</button>`,
@@ -183,6 +184,7 @@ function settings(redraw) {
   const archived = kept.accounts.filter((account) => account.archived);
   const page = el(
     html`<section class="page settings" data-keep="page">
+      ${S.note && html`<p class="note" role="alert">${S.note}</p>`}
       <h2>openclient</h2>
       ${line('openclient', 'openclient')}
       ${row(
@@ -205,6 +207,9 @@ function settings(redraw) {
   const set = (key, value) => {
     values[key] = value;
     save();
+    if (key !== 'openclient') return;
+    leave();
+    for (const each of ['installed', 'store']) loaded.delete(each);
   };
   page.querySelectorAll('[data-set]').forEach((field) => {
     field.onchange = () => {

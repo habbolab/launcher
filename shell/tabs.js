@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { session, WebContentsView } from 'electron';
+import { WebContentsView } from 'electron';
 
 export function partitionOf(profile) {
   if (!/^[\w-]{1,64}$/.test(profile)) throw new Error(`${profile} is not a profile`);

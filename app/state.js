@@ -9,6 +9,11 @@ export const DEFAULTS = {
   reopen: true,
   mute: true,
 };
+// What an empty setting stands for.
+export const USUAL = {
+  gamedata: 'https://habbolab.github.io/gamedata/{hotel}',
+  host: 'game-{hotel}.habbo.com:30001',
+};
 const SAVE_AFTER = 300;
 
 // What is kept between starts. `S` below is only for the screen.
@@ -36,9 +41,9 @@ export function save() {
 export async function restore() {
   const found = await shell.load();
   if (!found) return;
-  kept.accounts = (found.accounts ?? []).filter(
-    (account) => account?.id && HOTELS.some((hotel) => hotel.id === account.hotel),
-  );
+  kept.accounts = (found.accounts ?? [])
+    .filter((account) => account?.id && HOTELS.some((hotel) => hotel.id === account.hotel))
+    .map((account) => ({ ...newAccount(account.hotel), ...account }));
   kept.settings = { ...DEFAULTS, ...found.settings };
   kept.playing = found.playing ?? [];
   kept.current = found.current ?? null;

@@ -2,28 +2,51 @@
 
 All your Habbos in one window, playing on [openclient](https://github.com/habbolab/openclient).
 
-Log in once per account on Habbo's own website, and the launcher keeps you logged in. Pick one of your avatars, press
-Play and you are in the hotel, without a ticket to copy. Every account has a tab of its own, so you can be online with
-several at once, on any hotel.
+Log in once, pick an avatar and press Play. The launcher keeps every account logged in, gets the ticket for you and
+opens the hotel in a tab, so there is nothing to copy and you can play on several accounts at once.
+
+![An account with its avatars, and two other accounts playing](docs/images/home.png)
+
+**[Download](https://github.com/habbolab/launcher/releases/latest)** ·
+**[openclient](https://github.com/habbolab/openclient)** ·
+**[Extension store](https://github.com/habbolab/extensions)**
 
 ## Install
 
-|         |                                                                                                                                                           |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Windows | open `openclient-win-x64.exe`. Windows may say it does not know the program: More info, Run anyway                                                        |
-| macOS   | open `openclient-mac-universal.dmg` and drag openclient to Applications. The first time, macOS stops it: System Settings, Privacy & Security, Open Anyway |
-| Linux   | make `openclient-linux-x86_64.AppImage` executable and open it                                                                                            |
+|         | Get                                | Then                                                                                                                         |
+| ------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Windows | `openclient-win-x64.exe`           | Open it. If Windows does not know the program: More info, Run anyway                                                         |
+| macOS   | `openclient-mac-universal.dmg`     | Drag openclient to Applications and open it. macOS stops it the first time: System Settings, Privacy & Security, Open Anyway |
+| Linux   | `openclient-linux-x86_64.AppImage` | Make it executable and open it                                                                                               |
 
-You install it once. openclient itself comes from the web, and the launcher fetches new versions of its own screens in
-the background, to use from the next start.
+You install it once. openclient comes from the web, and the launcher fetches new versions of its own screens in the
+background, to use from the next start.
+
+## What you get
+
+**Every account, every hotel.** Add as many as you like, from any hotel and the sandbox. Each has its own login and its
+own tab, and the ones that are playing have a green light.
+
+![An account that is playing](docs/images/playing.png)
+
+**All your avatars.** Start typing to search, or open the grid. Favourites and the ones you used last come first. One
+avatar of an account can be online at a time, so playing another one takes its place.
+
+![The grid with all avatars of an account](docs/images/avatars.png)
+
+**The extensions of openclient.** Install them from the store, a link or a file. They work on all your accounts.
+
+![The extension store](docs/images/extensions.png)
+
+**The rest of Habbo.** News, popular rooms and photos of every hotel, and Habbo's website with your account logged in.
+
+The accounts in these pictures are made up.
 
 ## Use
 
 - **+** adds an account: choose the hotel and log in.
 - Click the account you are on for its website, its name and version, or to sign out.
-- Start typing to search your avatars. The arrow keys go through them, up and down to the next account, Enter plays.
-- One avatar of an account can be online at a time. Playing another one takes its place.
-- Extensions and their settings are shared by all your accounts.
+- Left and right go through your avatars, up and down through your accounts, and Enter plays.
 
 | Keys               |                                |
 | ------------------ | ------------------------------ |
@@ -54,17 +77,16 @@ npm run dist
 
 `npm test` runs the launcher against a made-up Habbo. `npm run dist` puts an installer for your system in dist/.
 
-| Folder         | What is in it                                                                                                                                                         |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [shell](shell) | the program: the window, tabs, a cookie jar per account, and updating app/. It knows nothing of Habbo                                                                 |
-| [app](app)     | everything else: the screens, Habbo's website ([habbo.js](app/habbo.js)), the hotels ([hotels.js](app/hotels.js)) and openclient ([openclient.js](app/openclient.js)) |
+| Folder         | What is in it                                                                                                                                                                                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [shell](shell) | the program: the window, tabs, a cookie jar per account, and updating app/. It knows nothing of Habbo                                                                                                                                                                                                |
+| [app](app)     | everything else: the screens ([main.js](app/main.js), [home.js](app/home.js), [pages.js](app/pages.js)), what the buttons do ([actions.js](app/actions.js)), Habbo's website ([habbo.js](app/habbo.js)), the hotels ([hotels.js](app/hotels.js)) and openclient ([openclient.js](app/openclient.js)) |
 
 app/ is what installed launchers fetch, from `https://habbolab.github.io/launcher/app/`. `npm run pack` lists its files
 with their hashes in `app.json` and signs that with the key in `APP_KEY`; a launcher only runs files signed for
 [app.pub](shell/app.pub), and goes back to the version before when a new one does not come up. So a change in app/
 reaches everybody by itself, and only a change in shell/ needs a new download. When app/ starts to need something new
-of the shell, raise `API` in shell/main.js and tools/pack-app.mjs: older programs then stay on the last app/ made for
-them.
+of the shell, raise `API` in shell/signed.js: older programs then stay on the last app/ made for them.
 
 ## Credits
 

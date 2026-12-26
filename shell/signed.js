@@ -1,5 +1,7 @@
 import { createHash, verify } from 'node:crypto';
 
+// What app/ can call. It goes up when app/ needs something new of the shell.
+export const API = 1;
 const FILE = /^[\w-]+([./][\w-]+)*$/;
 
 // The list of a version: { version, api, files: { <path>: <sha256> } }, signed with the key of this project.

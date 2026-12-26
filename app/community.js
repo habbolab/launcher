@@ -4,8 +4,7 @@ import { shell } from './shell.js';
 
 const LANGUAGE = { com: 'en', 'com.br': 'pt', 'com.tr': 'tr' };
 const SERVER = { com: 'us', 'com.br': 'br', 'com.tr': 'tr' };
-const LASTS = 5 * 60_000;
-const found = new Map();
+const MOST = 60;
 const siteOf = (id) => HOTELS.find((hotel) => hotel.id === id).site;
 const https = (address) => (address?.startsWith('//') ? `https:${address}` : address);
 
@@ -15,7 +14,7 @@ async function get(address) {
   return text;
 }
 
-export function readNews(text, hotel) {
+function readNews(text, hotel) {
   const page = new DOMParser().parseFromString(text, 'text/html');
   return [...page.querySelectorAll('article')].flatMap((article) => {
     const [title, image, link] = ['h2', 'img', 'a[href*="/article/"]'].map((selector) =>
@@ -56,11 +55,4 @@ const PARTS = {
     })),
 };
 
-export async function community(part, hotel) {
-  const key = `${part} ${hotel}`;
-  const known = found.get(key);
-  if (known && Date.now() - known.at < LASTS) return known.items;
-  const items = (await PARTS[part](hotel)).slice(0, 60);
-  found.set(key, { at: Date.now(), items });
-  return items;
-}
+export const community = async (part, hotel) => (await PARTS[part](hotel)).slice(0, MOST);

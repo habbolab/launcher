@@ -1,7 +1,7 @@
 // What the buttons do.
-import { html, sheet } from './dom.js';
+import { html, popover, sheet } from './dom.js';
 import * as habbo from './habbo.js';
-import { hotelOf } from './hotels.js';
+import { HOTELS, hotelOf } from './hotels.js';
 import * as openclient from './openclient.js';
 import { shell } from './shell.js';
 import { chosen, kept, labelOf, newAccount, S, save, shown, tabOf } from './state.js';
@@ -9,7 +9,7 @@ import { chosen, kept, labelOf, newAccount, S, save, shown, tabOf } from './stat
 const FACTS_LAST = 10 * 60_000;
 const PURSE_LASTS = 60 * 60_000;
 const SETTLE = 350;
-export const TABS = 44;
+const TABS = 44;
 const ADDRESS = 60;
 let draw = () => {};
 export const onChange = (action) => (draw = action);
@@ -17,18 +17,22 @@ const changed = () => {
   save();
   draw();
 };
-const say = (note) => {
+export const say = (note) => {
   S.note = note;
   changed();
 };
-const reason = (error) =>
+export const reason = (error) =>
   String(error?.message ?? error).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
 
-export function go(view) {
+// Shows a tab, or the launcher itself when the view is not one.
+function front(view) {
   Object.assign(S, { view, note: '' });
   const tab = S.tabs.find((each) => each.id === view);
   shell.show(tab?.id ?? null);
-  if (kept.settings.mute) for (const each of S.tabs) if (each.kind === 'play') shell.mute(each.id, each !== tab);
+  for (const each of S.tabs) if (each.kind === 'play') shell.mute(each.id, kept.settings.mute && each !== tab);
+}
+export function go(view) {
+  front(view);
   draw();
 }
 
@@ -42,9 +46,9 @@ export function pick(avatar) {
   changed();
 }
 export function enter(account) {
-  Object.assign(S, { view: 'home', account, search: '', note: '' });
+  Object.assign(S, { account, search: '' });
   kept.current = account?.id ?? null;
-  shell.show(null);
+  front('home');
   pick(account ? chosen(account) : null);
 }
 
@@ -118,21 +122,28 @@ const keepPlaying = () => {
   save();
 };
 
-export async function site(account, address = `${hotelOf(account).site}/`) {
+export async function site(account, address) {
   const id = `site-${account.id}`;
   if (!tabOf(account, 'site')) {
-    openTab({ id, kind: 'site', account, address });
-    await shell.open({ id, profile: account.id, address, top: TABS + ADDRESS });
+    const first = address ?? `${hotelOf(account).site}/`;
+    openTab({ id, kind: 'site', account, address: first });
+    await shell.open({ id, profile: account.id, address: first, top: TABS + ADDRESS });
   } else if (address) await shell.go(id, address);
   go(id);
 }
-export function add(hotel) {
+function add(hotel) {
   const account = newAccount(hotel);
   kept.accounts.push(account);
   Object.assign(S, { account, avatar: null, search: '' });
   save();
   return site(account);
 }
+
+export const chooseHotel = (button) =>
+  popover(
+    button,
+    HOTELS.map((hotel) => [hotel.name, () => add(hotel.id)]),
+  );
 
 // One avatar of an account can be in the hotel, so another one of it takes over its tab.
 export async function play(account, avatar, { show = true } = {}) {
@@ -151,9 +162,10 @@ export async function play(account, avatar, { show = true } = {}) {
     await openclient.start(id, account, ticket, TABS);
     keepPlaying();
     S.busy = '';
-    if (show) go(id);
-    else if (kept.settings.mute) shell.mute(id, true);
     details(account, avatar);
+    if (!tabOf(account)) return;
+    if (show) go(id);
+    else shell.mute(id, kept.settings.mute);
   } catch (error) {
     S.busy = '';
     if (error instanceof habbo.SignedOut) account.signedIn = false;
@@ -218,9 +230,6 @@ export async function adjust(account, versions) {
   }
   changed();
 }
-
-export const tell = say;
-export const whyNot = reason;
 
 export async function askLine(name, placeholder) {
   const answer = await sheet(

@@ -3,8 +3,8 @@
 import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { API } from '../shell/signed.js';
 
-const API = 1;
 const root = join(import.meta.dirname, '..', 'app');
 const given = process.env.APP_KEY ?? '';
 if (!given) throw new Error('APP_KEY is not set');

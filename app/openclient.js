@@ -1,15 +1,14 @@
 // Runs openclient in a tab. Every client shares one profile, so extensions and settings are the same for all.
 import { HOTELS, hotelOf } from './hotels.js';
 import { shell } from './shell.js';
-import { kept } from './state.js';
+import { kept, USUAL } from './state.js';
 
 const PROFILE = 'openclient';
 const MANAGER = 'manager';
-const PORT = 30001;
 const STARTS = 45_000;
+const STAYS = 60_000;
 
-const gameHost = (server) =>
-  (kept.settings.host || `game-{hotel}.habbo.com:${PORT}`).replace('{hotel}', server.slice(2));
+const gameHost = (server) => (kept.settings.host || USUAL.host).replace('{hotel}', server.slice(2));
 export const versionOf = (account) =>
   account.version || kept.settings.version || (hotelOf(account).beta ? 'beta' : 'auto');
 
@@ -60,6 +59,12 @@ export const start = (id, account, ticket, top) =>
 
 let manager = null;
 let closing = null;
+let asked = 0;
+export function leave() {
+  clearTimeout(closing);
+  manager = null;
+  return shell.close(MANAGER);
+}
 async function ready() {
   await shell.open({ id: MANAGER, profile: PROFILE, address: kept.settings.openclient, seed: {} });
   const until = Date.now() + STARTS;
@@ -69,64 +74,78 @@ async function ready() {
   }
 }
 
-// Asks openclient itself, in a tab nobody sees, that goes away a minute after the last question.
-export async function ask(code) {
+// Runs a function inside openclient, in a tab nobody sees that goes away a while after the last question. The function
+// is sent as text, so it only knows the page and what it is given.
+async function ask(action, ...args) {
   clearTimeout(closing);
-  manager ??= ready().catch((error) => {
-    manager = null;
-    throw error;
-  });
-  await manager;
+  asked++;
   try {
-    return await shell.evaluate(MANAGER, `(async () => { ${code} })()`);
+    manager ??= ready();
+    await manager;
+    return await shell.evaluate(MANAGER, `(${action})(...${JSON.stringify(args)})`);
+  } catch (error) {
+    if (asked === 1) await leave();
+    throw error;
   } finally {
-    closing = setTimeout(() => {
-      manager = null;
-      shell.close(MANAGER);
-    }, 60_000);
+    if (--asked === 0 && manager) closing = setTimeout(leave, STAYS);
   }
 }
 
-const SHOWN = [
-  'id',
-  'name',
-  'description',
-  'version',
-  'author',
-  'icon',
-  'builtIn',
-  'core',
-  'enabled',
-  'store',
-  'needs',
-  'reviewed',
-];
-const slim = `const slim = (list) => list.map((item) => Object.fromEntries(${JSON.stringify(SHOWN)}.map((key) => [key, item[key]])));`;
-const call = (name, ...args) => `await oc.extensions.${name}(${args.map((arg) => JSON.stringify(arg)).join(', ')});`;
+const SHOWN = ['id', 'name', 'description', 'version', 'icon', 'builtIn', 'core', 'enabled', 'needs'];
+const list = (from) =>
+  ask(
+    async (from, shown) => {
+      const items = await oc.extensions[from]();
+      return items.map((item) => Object.fromEntries(shown.map((key) => [key, item[key]])));
+    },
+    from,
+    SHOWN,
+  );
+const call = (name, ...args) => ask(async (name, args) => void (await oc.extensions[name](...args)), name, args);
 
 export const extensions = {
-  installed: () => ask(`${slim} return slim(await oc.extensions.list());`),
-  store: () => ask(`${slim} return slim(await oc.extensions.store());`),
+  installed: () => list('list'),
+  store: () => list('store'),
+  add: (address) => call('install', address),
+  remove: (id) => call('remove', id),
+  enable: (id, on) => call('enable', id, on),
   install: (id) =>
-    ask(
-      `const item = (await oc.extensions.store()).find((each) => each.id === ${JSON.stringify(id)}); await oc.extensions.install(item.source, { commit: item.commit, id: item.id, store: true });`,
-    ),
-  add: (address) => ask(call('install', address)),
+    ask(async (id) => {
+      const { source, commit } = (await oc.extensions.store()).find((item) => item.id === id);
+      await oc.extensions.install(source, { id, commit, store: true });
+    }, id),
   addFiles: (files) =>
-    ask(
-      `const files = ${JSON.stringify(files)}.map(({ name, data }) => new File([Uint8Array.from(atob(data), (each) => each.charCodeAt(0))], name)); await oc.extensions.install(files);`,
-    ),
-  remove: (id) => ask(call('remove', id)),
-  enable: (id, on) => ask(call('enable', id, on)),
+    ask(async (files) => {
+      const bytes = (data) => Uint8Array.from(atob(data), (each) => each.charCodeAt(0));
+      await oc.extensions.install(files.map(({ name, data }) => new File([bytes(data)], name)));
+    }, files),
   update: () =>
-    ask(
-      `const listed = await oc.extensions.store(); let count = 0; for (const item of await oc.extensions.list()) { if (item.builtIn) continue; const fresh = await oc.extensions.update(item, listed).catch(() => null); if (!fresh) continue; await oc.extensions.install(fresh.source, { id: item.id, commit: fresh.commit, store: item.store }); count++; } return count;`,
-    ),
+    ask(async () => {
+      const store = await oc.extensions.store();
+      for (const item of await oc.extensions.list()) {
+        const fresh = !item.builtIn && (await oc.extensions.update(item, store).catch(() => null));
+        if (fresh) await oc.extensions.install(fresh.source, { id: item.id, commit: fresh.commit, store: item.store });
+      }
+    }),
 };
 
-const FORGET = `const forget = (name) => new Promise((done) => { const request = indexedDB.deleteDatabase(name); request.onsuccess = request.onerror = request.onblocked = () => done(); });`;
-export const clearCache = () =>
+const forget = (name) =>
   ask(
-    `${FORGET} await forget('openclient-assets'); for (const name of await caches.keys()) await caches.delete(name);`,
+    (name) =>
+      new Promise((done) => {
+        const request = indexedDB.deleteDatabase(name);
+        request.onsuccess = request.onerror = request.onblocked = () => done();
+      }),
+    name,
   );
-export const clearStorage = () => ask(`${FORGET} localStorage.clear(); await forget('openclient');`);
+export async function clearCache() {
+  await forget('openclient-assets');
+  await ask(async () => {
+    for (const name of await caches.keys()) await caches.delete(name);
+  });
+}
+export async function clearStorage() {
+  await ask(() => localStorage.clear());
+  await forget('openclient');
+  await leave();
+}

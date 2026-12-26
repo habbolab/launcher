@@ -105,7 +105,8 @@ test('Enter in a form does what the form is for', async (t) => {
   await page.click('.list >> text=Adjust');
   await page.fill('[name=label]', 'Trading');
   await page.press('[name=label]', 'Enter');
-  assert.match(await text(page, '[data-login]'), /Trading/);
+  await page.waitForSelector('[data-login]:has-text("Trading")');
+  assert.equal(await page.locator('.sheet').count(), 0);
 });
 
 test('accounts are apart from each other, and all come back at the next start', async (t) => {

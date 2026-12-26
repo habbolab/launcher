@@ -75,7 +75,8 @@ npm test
 npm run dist
 ```
 
-`npm start` shows the app/ of this folder, with accounts of its own. `npm test` runs the launcher against a made-up Habbo. `npm run dist` puts an installer for your system in dist/.
+`npm start` shows the app/ of this folder, with accounts of its own. `npm test` runs the launcher against a made-up
+Habbo. `npm run dist` puts an installer for your system in dist/.
 
 | Folder         | What is in it                                                                                                                                                                                                                                                                                        |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

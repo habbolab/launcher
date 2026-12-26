@@ -46,7 +46,7 @@ const PARTS = {
     ).map((room) => ({
       name: room.name,
       image: https(room.thumbnailUrl),
-      address: `${siteOf(hotel)}/room/${room.uniqueId}`,
+      address: `${siteOf(hotel)}/room/${room.id}`,
     })),
   photos: async (hotel) =>
     JSON.parse(await get(`${siteOf(hotel)}/extradata/public/photos`)).map((photo) => ({
